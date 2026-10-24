@@ -90,24 +90,37 @@ check_diff_source_target() {
 }
 
 replace_block() {
+	# use cat(1) to read from STDIN
 	cat <<-EOF > ${source}_b
 	${RSUB_START}
 	`cat`
 	${RSUB_END}
 	EOF
+
 	awk -v m="$RSUB_START" -v n="$RSUB_END" -v block=${source}_b '
-	    $0 == m, $0 == n { if (!x) system("cat " block) ; x=1; next; }; 1
-	    END { if (!x) system("cat " block) }
-	    ' "$target" > $source
+		$0 == m, $0 == n {
+			if (!x) system("cat " block)
+			x=1
+			next
+		}
+		{ print }
+		END {
+			if (!x) system("cat " block)
+		}
+		' "$target" > $source
 	rm ${source}_b
 }
 
 replace_line() {
 	awk -v n=$append -v a="$line_regex" -v b="$line_text" '
-	    BEGIN { gsub("&", "\\\\&", b) }
-	    { n+=sub(a, b); print }
-	    END { if (n==0) print b }
-	    ' "$target" > $source
+		BEGIN {
+			gsub("&", "\\\\&", b)
+		}
+		{ n+=sub(a, b); print }
+		END {
+			if (n==0) print b
+		}
+		' "$target" > $source
 }
 
 check_absolute_path() {
