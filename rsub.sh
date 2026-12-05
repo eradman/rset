@@ -4,10 +4,16 @@
 # Substitute lines in a file or append if not found
 
 set_defaults() {
-	ret=1     # global exit status
-	append=1  # set to 0 to append text in line-replace mode
-	line_regex=""
-	line_text=""
+	ret=1       # global exit status
+	append=1    # set to 0 to append text in line-replace mode
+	match_ln=0  # compatibility mode
+	match_xn=0  # number of -x filters
+	match_y=""
+	match_x=""
+	match_xx=""
+	match_c=""
+	match_d=""
+	match_i=""
 	: ${RSUB_START:="# start managed block"}
 	: ${RSUB_END:="# end managed block"}
 	: ${RSUB_DIFF_ARGS:="-U 2"}
@@ -18,7 +24,7 @@ main() {
 	parse_args "$@"
 	init
 
-	if [ -z "$line_regex$line_text" ]; then
+	if [ $match_xn -eq 0 ]; then
 		replace_block
 	else
 		replace_line
@@ -33,7 +39,7 @@ main() {
 
 usage() {
 	>&2 echo "release: ${release}"
-	>&2 echo "usage: rsub [-A] -l line_text -r line_regex target"
+	>&2 echo "usage: rsub -x regex [-x regex] [-y regex] [-c text] [-i text] [-d]"
 	>&2 echo "usage: rsub target < block_content"
 	if [ -z "$1" ]; then
 		echo >&2 "hint: use -h to display option summary"
@@ -42,9 +48,11 @@ usage() {
 
 	cat <<- HELP
 		summary:
-		    -A             Append line if the pattern is not found
-		    -l line_text   Replacement text for a matching line
-		    -r line_regex  Regular expression matching the line to replace
+		    -x regex    Regular expression matching content to replace
+		    -y regex    Regular expression matching content to preserve
+		    -c text     Change text for match
+		    -i text     Text to insert before match
+		    -d          Delete text for match
 		docs:
 		    man rsub
 	HELP
@@ -69,16 +77,39 @@ init() {
 
 parse_args() {
 	[ "x$1" = "x-h" ] && usage $1
-	while getopts Al:r: arg; do
+	compat="Al:r:"
+	while getopts dc:i:x:y:Al:r: arg; do
 		case "$arg" in
+			x)
+				[ $match_ln -eq 1 ] && usage
+				[ $match_xn -eq 0 ] && match_x="$OPTARG"
+				match_xx="$OPTARG"
+				match_xn=$(($match_xn + 1))
+				;;
+			c) match_c="$OPTARG" ;;
+			d) match_d="1" ;;
+			i) match_i="$OPTARG" ;;
+			y) match_y="$OPTARG" ;;
+
+			# compatibility with rset =< 3.5
 			A) append=0 ;;
-			r) line_regex="$OPTARG" ;;
-			l) line_text="$OPTARG" ;;
-			?) usage ;;
+			l)
+				match_c="$OPTARG"
+				match_ln=1
+				;;
+			r)
+				match_x="$OPTARG"
+				match_xx="$OPTARG"
+				match_ln=1
+				match_xn=1
+				;;
 		esac
 	done
 	shift $(($OPTIND - 1))
 	[ $# -eq 1 ] || usage
+	if [ $match_xn -eq 0 ]; then
+		[ -z "${match_y}${match_c}${match_d}${match_i}" ] || usage
+	fi
 	target=$1
 }
 
@@ -112,15 +143,39 @@ replace_block() {
 }
 
 replace_line() {
-	awk -v n=$append -v a="$line_regex" -v b="$line_text" '
-		BEGIN {
-			gsub("&", "\\\\&", b)
+	awk -v append=$append \
+		-v match_y="$match_y" \
+		-v match_x="$match_x" -v match_xx="$match_xx" \
+		-v match_c="$match_c" \
+		-v match_d="$match_d" \
+		-v match_i="$match_i" '
+	BEGIN {
+		gsub("&", "\\\\&", match_c)
+		gsub("&", "\\\\&", match_i)
+	}
+	$0 ~ match_x {
+		append += 1
+		a = $0
+		b = ""
+
+		if (match_y) match($0, match_y)
+		if (match_y && RLENGTH > 0) {
+			a = substr($0, 0, RSTART-1)
+			b = substr($0, RSTART, length($0))
+			if (match_i) print "match_y"
 		}
-		{ n+=sub(a, b); print }
-		END {
-			if (n==0) print b
-		}
-		' "$target" > $source
+
+		if (match_c) { sub(match_xx, match_c, a); }
+		if (match_d) { sub(match_xx, "", a); }
+		if (match_i) { sub(match_xx, match_i "&", a); }
+		print a b
+		next
+	}
+	{ print }
+	END {
+		if (append == 0) print match_c
+	}
+	' "$target" > $source
 }
 
 check_absolute_path() {

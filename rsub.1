@@ -6,9 +6,12 @@
 .Nd substitute lines or block of text
 .Sh SYNOPSIS
 .Nm rsub
-.Op Fl A
-.Fl l Ar line_text
-.Fl r Ar line_regex
+.Fl x Ar regex
+.Op Fl x Ar regex
+.Op Fl y Ar regex
+.Op Fl c Ar text
+.Op Fl i Ar text
+.Op Fl d
 .Ar target
 .Nm rsub
 .Ar target
@@ -19,22 +22,37 @@ is shipped to remote machines by
 .Xr rset 1
 to provide a standard method of modifying configuration parameters within a
 file.
-Two modes of operation are supported: line substitution and block replacement.
+Two modes of operation are supported: line editing and block replacement.
 .Pp
-Single line replacements are defined by the flags
-.Fl r
-and
-.Fl l ,
-while the content for a text block is provided on STDIN.
+Line editing is modeled after structured regular expressions, although commands
+apply only to the first match on each line.
 .Pp
 The arguments for line substitution are as follows:
-.Bl -tag -width Ds
+.Bl -tag -width 10n
+.It Fl c Ar text
+Change text for selection.
+.It Fl d
+Delete text for selection.
+.It Fl i Ar text
+Text to insert before selection.
+.It Fl x Ar regex
+Regular expression to select text to modify.
+Specify a second time to further restrict the match.
+.It Fl y Ar regex
+Regular expression to exclude text from selection.
+.El
+.Pp
+The following options included for backward compatibility, and may not be
+combined with selections using
+.Fl x
+or
+.Fl y :
+.Bl -tag -width 10n
 .It Fl A
 Append line if the pattern is not found.
-.It Fl l Ar line_text
+.It Fl l Ar text
 The replacement text for a matching line.
-Newlines are not permitted as part of the replacement string.
-.It Fl r Ar line_regex
+.It Fl r Ar regex
 A regular expression matching the line to replace.
 .El
 .Sh ENVIRONMENT
@@ -66,8 +84,8 @@ File not found
 .Sh EXAMPLES
 Ensure a single configuration parameter is set
 .Bd -literal -offset indent
-$SD/rsub -r '^AllowTcpForwarding .+' -l 'AllowTcpForwarding yes' \e
-	/etc/ssh/sshd_config
+$SD/rsub -x 'AllowTcpForwarding .+' -x 'no' -c 'yes' \e
+    /etc/ssh/sshd_config
 .Ed
 .Pp
 Update a managed block of text
@@ -82,4 +100,4 @@ CONF
 .Sh HISTORY
 The
 .Nm
-utility was introduced in rset 0.7
+utility was introduced in rset 0.7.

@@ -161,3 +161,61 @@ try 'Ensure that a relative target cannot be used' do
   eq status.exitstatus, 1
   eq Dir["#{@systmp}/rsub_*"], []
 end
+
+# Structured regular expressions
+
+try 'Narrow selection, delete content' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    *.err;kern.warning;auth.notice;mail.crit  /dev/console
+    *.notice;authpriv.none;kern.debug;lpr.info;mail.crit;news.err   /var/log/messages
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -x '.+/dev/console' -x '..err;' -d #{dst}"
+  out, err, status = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -1,2 +1,2 @@
+    -*.err;kern.warning;auth.notice;mail.crit  /dev/console
+    +kern.warning;auth.notice;mail.crit  /dev/console
+     *.notice;authpriv.none;kern.debug;lpr.info;mail.crit;news.err   /var/log/messages
+  RESULT
+  eq status.success?, true
+end
+
+try 'Ignore comments, replace content' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    # local maildir or relay
+    action "local" maildir alias <aliases>
+    action "relay" relay
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -y '#.+' -x ' maildir ' -c ' mbox ' #{dst}"
+  out, err, status = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -1,3 +1,3 @@
+     # local maildir or relay
+    -action "local" maildir alias <aliases>
+    +action "local" mbox alias <aliases>
+     action "relay" relay
+  RESULT
+  eq status.success?, true
+end
+
+try 'Select line, insert content' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    #slaac hwaddr
+    slaac private
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -x '^slaac private' -i '#' #{dst}"
+  out, err, status = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -1,2 +1,2 @@
+     #slaac hwaddr
+    -slaac private
+    +#slaac private
+  RESULT
+  eq status.success?, true
+end
