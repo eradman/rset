@@ -3,12 +3,17 @@
 .Os
 .Sh NAME
 .Nm rsub
-.Nd substitute lines or block of text
+.Nd modify file contents using line editing or managed text block
 .Sh SYNOPSIS
 .Nm rsub
-.Op Fl A
-.Fl l Ar line_text
-.Fl r Ar line_regex
+.Fl x Ar regex
+.Op Fl x Ar regex
+.Op Fl y Ar regex
+.Op Fl z Ar line
+.Op Fl c Ar text
+.Op Fl i Ar text
+.Op Fl a Ar text
+.Op Fl d
 .Ar target
 .Nm rsub
 .Ar target
@@ -19,23 +24,31 @@ is shipped to remote machines by
 .Xr rset 1
 to provide a standard method of modifying configuration parameters within a
 file.
-Two modes of operation are supported: line substitution and block replacement.
+Two modes of operation are supported: line editing and block replacement.
 .Pp
-Single line replacements are defined by the flags
-.Fl r
-and
-.Fl l ,
-while the content for a text block is provided on STDIN.
+Line editing is modeled after structured regular expressions, although commands
+apply only to the first match on each line.
 .Pp
-The arguments for line substitution are as follows:
-.Bl -tag -width Ds
-.It Fl A
-Append line if the pattern is not found.
-.It Fl l Ar line_text
-The replacement text for a matching line.
-Newlines are not permitted as part of the replacement string.
-.It Fl r Ar line_regex
-A regular expression matching the line to replace.
+The arguments for line editing are as follows:
+.Bl -tag -width 10n
+.It Fl a Ar text
+Append text and newline at cursor position.
+.It Fl c Ar text
+Change text for selection.
+.It Fl d
+Delete text for selection.
+.It Fl i Ar text
+Text to insert before selection.
+.It Fl x Ar regex
+Regular expression to select text to modify.
+Specify a second time to further restrict the match.
+.It Fl y Ar regex
+Regular expression to exclude text from selection.
+.It Fl z Ar line
+Set cursor position to exact matching text.
+Only applicable to
+.Fl a .
+If unset end-of-file is used.
 .El
 .Sh ENVIRONMENT
 .Bl -tag -width Ds
@@ -64,10 +77,22 @@ Incorrect parameters
 File not found
 .El
 .Sh EXAMPLES
-Ensure a single configuration parameter is set
+Change configuration parameter
 .Bd -literal -offset indent
-$SD/rsub -r '^AllowTcpForwarding .+' -l 'AllowTcpForwarding yes' \e
-	/etc/ssh/sshd_config
+$SD/rsub -x 'AllowTcpForwarding .+' -c 'AllowTcpForwarding yes' \e
+    /etc/ssh/sshd_config
+.Ed
+.Pp
+Delete selection from line
+.Bd -literal -offset indent
+$SD/rsub -x '.+/dev/console' -x '..err;' -d \e
+    /etc/syslog.conf
+.Ed
+.Pp
+Append line to a file if no match is found
+.Bd -literal -offset indent
+$SD/rsub -x 'rc_need' -a 'rc_need="zfs"' \e
+    /etc/conf.d/localmount
 .Ed
 .Pp
 Update a managed block of text
@@ -77,9 +102,9 @@ $SD/rsub /etc/fstab <<-CONF
 CONF
 .Ed
 .Sh SEE ALSO
-.Xr awk 1 ,
 .Xr rinstall 1
 .Sh HISTORY
 The
 .Nm
-utility was introduced in rset 0.7
+utility was introduced in rset 0.7.
+The line replacement mode was superseded by line editing in rset 3.6
