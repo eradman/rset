@@ -161,3 +161,146 @@ try 'Ensure that a relative target cannot be used' do
   eq status.exitstatus, 1
   eq Dir["#{@systmp}/rsub_*"], []
 end
+
+# Structured regular expressions
+
+try 'Narrow selection, delete content' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    *.err;kern.warning;auth.notice;mail.crit  /dev/console
+    *.notice;authpriv.none;kern.debug;lpr.info;mail.crit;news.err   /var/log/messages
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -x '.+/dev/console' -x '..err;' -d #{dst}"
+  out, err, status = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -1,2 +1,2 @@
+    -*.err;kern.warning;auth.notice;mail.crit  /dev/console
+    +kern.warning;auth.notice;mail.crit  /dev/console
+     *.notice;authpriv.none;kern.debug;lpr.info;mail.crit;news.err   /var/log/messages
+  RESULT
+  eq status.success?, true
+end
+
+try 'Skip inline content' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    int i; int j; int k;
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -y '.int j.' -x 'int [jk]' -i '_' #{dst}"
+  out, err, = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -1 +1 @@
+    -int i; int j; int k;
+    +int i; int j; _int k;
+  RESULT
+end
+
+try 'Skip inline content, only one replacement' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    int i; int j; int k;
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -y '.int j.' -x 'int [ijk]' -i '_' #{dst}"
+  out, err, = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -1 +1 @@
+    -int i; int j; int k;
+    +_int i; int j; int k;
+  RESULT
+end
+
+try 'Ignore comments, replace content' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    # local maildir or relay
+    action "local" maildir alias <aliases>
+    action "relay" relay
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -y '#.+' -x ' maildir ' -c ' mbox ' #{dst}"
+  out, err, status = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -1,3 +1,3 @@
+     # local maildir or relay
+    -action "local" maildir alias <aliases>
+    +action "local" mbox alias <aliases>
+     action "relay" relay
+  RESULT
+  eq status.success?, true
+end
+
+try 'Select line, insert content' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    #slaac hwaddr
+    slaac private
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -x '^slaac private' -i '#' #{dst}"
+  out, err, status = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -1,2 +1,2 @@
+     #slaac hwaddr
+    -slaac private
+    +#slaac private
+  RESULT
+  eq status.success?, true
+end
+
+try 'Select text using special characters' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    SELECT 1 /* a comment */
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -x '/\\*.+\\*/' -i '_' #{dst}"
+  out, err, status = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -1 +1 @@
+    -SELECT 1 /* a comment */
+    +SELECT 1 _/* a comment */
+  RESULT
+  eq status.success?, true
+end
+
+try 'Append text after section heading' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    [[registry]]
+    [[registry.mirror]]
+    #
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -x 'insecure =' -z '[[registry]]' -a 'insecure = true' #{dst}"
+  out, err, status = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -1,3 +1,4 @@
+     [[registry]]
+    +insecure = true
+     [[registry.mirror]]
+     #
+  RESULT
+  eq status.success?, true
+end
+
+try 'Append text after section heading at end of file' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    [[registry.mirror]]
+    #
+    [[registry]]
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -x 'insecure =' -z '[[registry]]' -a 'insecure = true' #{dst}"
+  out, err, status = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -2,2 +2,3 @@
+     #
+     [[registry]]
+    +insecure = true
+  RESULT
+  eq status.success?, true
+end
