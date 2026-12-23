@@ -182,58 +182,6 @@ try 'Narrow selection, delete content' do
   eq status.exitstatus, 0
 end
 
-try 'Skip inline content' do
-  dst = "#{@systmp}/test_#{@tests}.txt"
-  File.write dst, <<~CONF
-    int i; int j; int k;
-  CONF
-  cmd = "#{Dir.pwd}/../rsub -y '.int j.' -x 'int [jk]' -i '_' #{dst}"
-  out, err, status = Open3.capture3(cmd, chdir: @systmp)
-  eq err, ''
-  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
-    @@ -1 +1 @@
-    -int i; int j; int k;
-    +int i; int j; _int k;
-  RESULT
-  eq status.exitstatus, 0
-end
-
-try 'Skip inline content, only one replacement' do
-  dst = "#{@systmp}/test_#{@tests}.txt"
-  File.write dst, <<~CONF
-    int i; int j; int k;
-  CONF
-  cmd = "#{Dir.pwd}/../rsub -y '.int j.' -x 'int [ijk]' -i '_' #{dst}"
-  out, err, status = Open3.capture3(cmd, chdir: @systmp)
-  eq err, ''
-  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
-    @@ -1 +1 @@
-    -int i; int j; int k;
-    +_int i; int j; int k;
-  RESULT
-  eq status.exitstatus, 0
-end
-
-try 'Ignore comments, replace content' do
-  dst = "#{@systmp}/test_#{@tests}.txt"
-  File.write dst, <<~CONF
-    # local maildir or relay
-    action "local" maildir alias <aliases>
-    action "relay" relay
-  CONF
-  cmd = "#{Dir.pwd}/../rsub -y '#.+' -x ' maildir ' -c ' mbox ' #{dst}"
-  out, err, status = Open3.capture3(cmd, chdir: @systmp)
-  eq err, ''
-  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
-    @@ -1,3 +1,3 @@
-     # local maildir or relay
-    -action "local" maildir alias <aliases>
-    +action "local" mbox alias <aliases>
-     action "relay" relay
-  RESULT
-  eq status.exitstatus, 0
-end
-
 try 'Select line, insert content' do
   dst = "#{@systmp}/test_#{@tests}.txt"
   File.write dst, <<~CONF

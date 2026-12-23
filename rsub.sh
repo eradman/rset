@@ -9,7 +9,6 @@ set_defaults() {
 	sel_xn=0      # number of -x filters
 	sel_x=""
 	sel_xx=""
-	sel_y=""
 	sel_z=""
 	cmd_a=""
 	cmd_c=""
@@ -40,8 +39,7 @@ main() {
 
 usage() {
 	>&2 echo "release: ${release}"
-	>&2 echo "usage: rsub -x regex [-x regex] [-y regex] [-z line] [-c text] [-i text]"
-	>&2 echo "            [-a text] [-d] target"
+	>&2 echo "usage: rsub -x regex [-x regex] [-z line] [-c text] [-i text] [-a text] [-d] target"
 	>&2 echo "usage: rsub target < block_content"
 	if [ -z "$1" ]; then
 		echo >&2 "hint: use -h to display option summary"
@@ -51,8 +49,7 @@ usage() {
 	cat <<- HELP
 		summary:
 		    -x regex    Regular expression selecting content to replace
-		    -y regex    Regular expression selecting content to preserve
-		    -v line     Set cursor position to exact match
+		    -z line     Set cursor position to exact match
 		    -c text     Change text for selection
 		    -i text     Insert text before selection
 		    -a text     Append text with newline at cursor
@@ -95,7 +92,6 @@ parse_args() {
 				sel_xx="$OPTARG_ESC"
 				sel_xn=$(($sel_xn + 1))
 				;;
-			y) sel_y="$OPTARG_ESC" ;;
 			z) sel_z="$OPTARG" ;;
 
 			# compatibility with rset =< 3.5
@@ -118,7 +114,7 @@ parse_args() {
 	[ $# -eq 1 ] || usage
 	[ $legacy_mode -eq 2 ] && cmd_a="$cmd_c"
 	if [ $sel_xn -eq 0 ]; then
-		[ -z "${sel_y}${sel_z}${cmd_a}${cmd_c}${cmd_d}${cmd_i}" ] || usage
+		[ -z "${sel_z}${cmd_a}${cmd_c}${cmd_d}${cmd_i}" ] || usage
 	fi
 	target=$1
 }
@@ -153,8 +149,7 @@ replace_block() {
 }
 
 replace_line() {
-	awk -v sel_y="$sel_y" \
-		-v sel_x="$sel_x" -v sel_xx="$sel_xx" \
+	awk -v sel_x="$sel_x" -v sel_xx="$sel_xx" \
 		-v sel_z="$sel_z" \
 		-v cmd_a="$cmd_a" \
 		-v cmd_c="$cmd_c" \
@@ -180,24 +175,10 @@ replace_line() {
 		}
 
 		if (sel_x && $0 ~ sel_x) {
-			p[0] = $0
-			p[1] = ""
-			p[2] = ""
-
-			match($0, sel_y)
-			if (sel_y && RLENGTH > 0) {
-				p[0] = substr($0, 0, RSTART-1)
-				p[1] = substr($0, RSTART, RLENGTH)
-				p[2] = substr($0, RSTART + RLENGTH)
-			}
-
 			m = 0
-			for (i=0; i<3 && m == 0; i+=2) {
-				if (cmd_i) { m += sub(sel_xx, cmd_i "&", p[i]) }
-				if (cmd_d) { m += sub(sel_xx, "", p[i]) }
-				if (cmd_c) { m += sub(sel_xx, cmd_c, p[i]) }
-			}
-			$0 = p[0] p[1] p[2]
+			if (cmd_i) { m += sub(sel_xx, cmd_i "&", $0) }
+			if (cmd_d) { m += sub(sel_xx, "", $0) }
+			if (cmd_c) { m += sub(sel_xx, cmd_c, $0) }
 		}
 		print
 	}
