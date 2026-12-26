@@ -215,46 +215,6 @@ try 'Select text using special characters' do
   RESULT
   eq status.exitstatus, 0
 end
-
-try 'Append text after section heading' do
-  dst = "#{@systmp}/test_#{@tests}.txt"
-  File.write dst, <<~CONF
-    [[registry]]
-    [[registry.mirror]]
-    #
-  CONF
-  cmd = "#{Dir.pwd}/../rsub -x 'insecure =' -z '[[registry]]' -a 'insecure = true' #{dst}"
-  out, err, status = Open3.capture3(cmd, chdir: @systmp)
-  eq err, ''
-  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
-    @@ -1,3 +1,4 @@
-     [[registry]]
-    +insecure = true
-     [[registry.mirror]]
-     #
-  RESULT
-  eq status.exitstatus, 0
-end
-
-try 'Append text after section heading at end of file' do
-  dst = "#{@systmp}/test_#{@tests}.txt"
-  File.write dst, <<~CONF
-    [[registry.mirror]]
-    #
-    [[registry]]
-  CONF
-  cmd = "#{Dir.pwd}/../rsub -x 'insecure =' -z '[[registry]]' -a 'insecure = true' #{dst}"
-  out, err, status = Open3.capture3(cmd, chdir: @systmp)
-  eq err, ''
-  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
-    @@ -2,2 +2,3 @@
-     #
-     [[registry]]
-    +insecure = true
-  RESULT
-  eq status.exitstatus, 0
-end
-
 try 'Ignore empty search pattern' do
   dst = "#{@systmp}/test_#{@tests}.txt"
   File.write dst, <<~CONF
@@ -265,4 +225,55 @@ try 'Ignore empty search pattern' do
   eq err, ''
   eq out, ''
   eq status.exitstatus, 1
+end
+
+try 'Append text after section heading' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    [global]
+    a = one
+    [auth]
+    b = two
+    c = three
+    [log]
+    d = four
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -y 'auth' -y '\\[.+\\]' -x 'e = ' -a 'e = five' #{dst}"
+  out, err, status = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -4,4 +4,5 @@
+     b = two
+     c = three
+    +e = five
+     [log]
+     d = four
+  RESULT
+  eq status.exitstatus, 0
+end
+
+try 'Replace within section heading' do
+  dst = "#{@systmp}/test_#{@tests}.txt"
+  File.write dst, <<~CONF
+    [global]
+    a = one
+    [auth]
+    b = two
+    c = three
+    [log]
+    d = four
+  CONF
+  cmd = "#{Dir.pwd}/../rsub -y 'auth' -y '\\[.+\\]' -x '[ac] = .+' -c 'c = five' #{dst}"
+  out, err, status = Open3.capture3(cmd, chdir: @systmp)
+  eq err, ''
+  eq out.gsub(/[-+]{3}(.*)\n/, ''), <<~RESULT
+    @@ -3,5 +3,5 @@
+     [auth]
+     b = two
+    -c = three
+    +c = five
+     [log]
+     d = four
+  RESULT
+  eq status.exitstatus, 0
 end

@@ -7,8 +7,7 @@
 .Sh SYNOPSIS
 .Nm rsub
 .Fl x Ar regex
-.Op Fl x Ar regex
-.Op Fl z Ar line
+.Op Fl y Ar regex
 .Op Fl c Ar text
 .Op Fl i Ar text
 .Op Fl a Ar text
@@ -31,7 +30,7 @@ apply only to the first match on each line.
 The arguments for line editing are as follows:
 .Bl -tag -width 10n
 .It Fl a Ar text
-Append text and newline at cursor position.
+Append text and newline at the end of selection range.
 .It Fl c Ar text
 Change text for selection.
 .It Fl d
@@ -41,11 +40,9 @@ Text to insert before selection.
 .It Fl x Ar regex
 Regular expression to select text to modify.
 Specify a second time to further restrict the match.
-.It Fl z Ar line
-Set cursor position to exact matching text.
-Only applicable to
-.Fl a .
-If unset end-of-file is used.
+.It Fl y Ar regex
+Regular expression used to split text into a selection range.
+Specify a second time to match end of range.
 .El
 .Sh ENVIRONMENT
 .Bl -tag -width Ds
@@ -82,14 +79,15 @@ $SD/rsub -x 'AllowTcpForwarding .+' -c 'AllowTcpForwarding yes' \e
 .Pp
 Delete selection from line
 .Bd -literal -offset indent
-$SD/rsub -x '.+/dev/console' -x '..err;' -d \e
+$SD/rsub -x '.+/dev/console$' -x '..err;' -d \e
     /etc/syslog.conf
 .Ed
 .Pp
-Append line to a file if no match is found
+Append line to a configuration section if no match is found
 .Bd -literal -offset indent
-$SD/rsub -x 'rc_need' -a 'rc_need="zfs"' \e
-    /etc/conf.d/localmount
+$SD/rsub -y '\\[main\\]' -y '\\[.+\\]' \e
+    -x '^exclude=chromium' -a 'exclude=chromium' \e
+    /etc/yum.conf
 .Ed
 .Pp
 Update a managed block of text

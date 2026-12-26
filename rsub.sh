@@ -7,9 +7,11 @@ set_defaults() {
 	ret=1         # global exit status
 	legacy_mode=0 # 1=replace, 2=append
 	sel_xn=0      # number of -x filters
+	sel_yn=0      # number of -y filters
 	sel_x=""
 	sel_xx=""
-	sel_z=""
+	sel_y=""      # implies -v1
+	sel_yy=""     # implies -g1
 	cmd_a=""
 	cmd_c=""
 	cmd_d=""
@@ -39,7 +41,7 @@ main() {
 
 usage() {
 	>&2 echo "release: ${release}"
-	>&2 echo "usage: rsub -x regex [-x regex] [-z line] [-c text] [-i text] [-a text] [-d] target"
+	>&2 echo "usage: rsub -x regex [-y regex] [-c text] [-i text] [-a text] [-d] target"
 	>&2 echo "usage: rsub target < block_content"
 	if [ -z "$1" ]; then
 		echo >&2 "hint: use -h to display option summary"
@@ -49,7 +51,7 @@ usage() {
 	cat <<- HELP
 		summary:
 		    -x regex    Regular expression selecting content to replace
-		    -z line     Set cursor position to exact match
+		    -y regex    Regular expression to split text into a selection range
 		    -c text     Change text for selection
 		    -i text     Insert text before selection
 		    -a text     Append text with newline at cursor
@@ -92,7 +94,12 @@ parse_args() {
 				sel_xx="$OPTARG_ESC"
 				sel_xn=$(($sel_xn + 1))
 				;;
-			z) sel_z="$OPTARG" ;;
+			y)
+				[ $legacy_mode -eq 1 ] && usage
+				[ $sel_yn -eq 0 ] && sel_y="$OPTARG_ESC"
+				[ $sel_yn -eq 1 ] && sel_yy="$OPTARG_ESC"
+				sel_yn=$(($sel_yn + 1))
+				;;
 
 			# compatibility with rset =< 3.5
 			A)
@@ -114,7 +121,7 @@ parse_args() {
 	[ $# -eq 1 ] || usage
 	[ $legacy_mode -eq 2 ] && cmd_a="$cmd_c"
 	if [ $sel_xn -eq 0 ]; then
-		[ -z "${sel_z}${cmd_a}${cmd_c}${cmd_d}${cmd_i}" ] || usage
+		[ -z "${cmd_a}${cmd_c}${cmd_d}${cmd_i}" ] || usage
 	fi
 	target=$1
 }
@@ -150,7 +157,7 @@ replace_block() {
 
 replace_line() {
 	awk -v sel_x="$sel_x" -v sel_xx="$sel_xx" \
-		-v sel_z="$sel_z" \
+		-v sel_y="$sel_y" -v sel_yy="$sel_yy" \
 		-v cmd_a="$cmd_a" \
 		-v cmd_c="$cmd_c" \
 		-v cmd_d="$cmd_d" \
@@ -160,31 +167,35 @@ replace_line() {
 		gsub("&", "\\\\&", cmd_i)
 		pass = 0
 		found = 0
-		cursor = 0
+		range[1] = 0
+		range[2] = 0
 	}
-	FNR == 1 { pass++ }
+	FNR == 1 {
+		pass++
+		if (pass == 2 && range[2] == 0)
+			range[2] = NR - 1
+	}
 	pass == 1 {
-		if (!cmd_a) nextfile
-		if (sel_z && $0 == sel_z) { cursor = FNR + 1 }
-		if (sel_x && $0 ~ sel_x) { found = 1 }
+		if (range[2] == 0) {
+			if (range[1] > 0 && sel_yy && $0 ~ sel_yy) { range[2] = FNR - 1 }
+			if (range[1] == 0 && sel_y && $0 ~ sel_y) { range[1] = FNR + 1 }
+		}
 	}
 	pass == 2 {
-		if (found == 0 && FNR == cursor && cmd_a) {
+		if (FNR >= range[1] && FNR <= range[2]) {
+			if (sel_x && $0 ~ sel_x) {
+				found = 1
+				if (cmd_i) { sub(sel_xx, cmd_i "&", $0) }
+				if (cmd_d) { sub(sel_xx, "", $0) }
+				if (cmd_c) { sub(sel_xx, cmd_c, $0) }
+			}
+		}
+		print
+
+		if (found == 0 && FNR == range[2] && cmd_a && sel_x) {
 			print cmd_a
 			found = 1
 		}
-
-		if (sel_x && $0 ~ sel_x) {
-			m = 0
-			if (cmd_i) { m += sub(sel_xx, cmd_i "&", $0) }
-			if (cmd_d) { m += sub(sel_xx, "", $0) }
-			if (cmd_c) { m += sub(sel_xx, cmd_c, $0) }
-		}
-		print
-	}
-	END {
-		if (sel_x && found == 0 && cmd_a)
-			print cmd_a
 	}
 	' "$target" "$target" > $source
 }
