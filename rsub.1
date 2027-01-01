@@ -3,7 +3,7 @@
 .Os
 .Sh NAME
 .Nm rsub
-.Nd modify file contents using line editing or managed text block
+.Nd modify file contents using text editing or managed text block
 .Sh SYNOPSIS
 .Nm rsub
 .Fl x Ar regex
@@ -22,12 +22,11 @@ is shipped to remote machines by
 .Xr rset 1
 to provide a standard method of modifying configuration parameters within a
 file.
-Two modes of operation are supported: line editing and block replacement.
+Text editing is modeled after structured regular expressions.
+Managed text blocks are appended to the file if beginning and ending markers are
+not found.
 .Pp
-Line editing is modeled after structured regular expressions, although commands
-apply only to the first match on each line.
-.Pp
-The arguments for line editing are as follows:
+The arguments for text editing are as follows:
 .Bl -tag -width 10n
 .It Fl a Ar text
 Append text and newline at the end of selection range.
@@ -102,4 +101,4 @@ CONF
 The
 .Nm
 utility was introduced in rset 0.7.
-The line replacement mode was superseded by line editing in rset 3.6
+Line replacement was superseded by text editing in rset 3.6
