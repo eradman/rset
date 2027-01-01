@@ -1,7 +1,7 @@
 #!/bin/sh
 # rsub
 # A helper utility for rset(1)
-# Modify file contents using line editing or managed text block
+# Modify file contents using text editing or managed text block
 
 set_defaults() {
 	ret=1         # global exit status
@@ -29,7 +29,7 @@ main() {
 	if [ $sel_xn -eq 0 ]; then
 		replace_block
 	else
-		replace_line
+		apply_edit_rules
 	fi
 
 	# Source file exists: check the difference between source and target
@@ -50,12 +50,12 @@ usage() {
 
 	cat <<- HELP
 		summary:
+		    -a text     Append text and newline at the end of selection
+		    -c text     Change selected text
+		    -d          Delete selected text
+		    -i text     Insert text before selection
 		    -x regex    Regular expression selecting content to replace
 		    -y regex    Regular expression to split text into a selection range
-		    -c text     Change text for selection
-		    -i text     Insert text before selection
-		    -a text     Append text with newline at cursor
-		    -d          Delete text for selection
 		docs:
 		    man rsub
 	HELP
@@ -155,7 +155,7 @@ replace_block() {
 	rm ${source}_b
 }
 
-replace_line() {
+apply_edit_rules() {
 	awk -v sel_x="$sel_x" -v sel_xx="$sel_xx" \
 		-v sel_y="$sel_y" -v sel_yy="$sel_yy" \
 		-v cmd_a="$cmd_a" \
